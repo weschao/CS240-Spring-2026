@@ -26,7 +26,7 @@
 let CHANNEL = 7
 let CELL = 1         // this device's team id -- change per team
 // CHANGE EVERY CLASS. Must match SALT in sender.js.
-let SALT = 1
+let SALT = 20261204
 let KEY_STORE = "key" + CELL
 let SECRET_STORE = "sec" + CELL
 let CHECKER_STORE = "chk" + CELL
