@@ -1,0 +1,32 @@
+{
+  "radioGroup": 44,
+  "radioPower": 7,
+  "teamPublic": "cf4c7e1d3709f66afdd6dfb7c063e416a1f8d9223e99036f25b94ea6658fcf2e",
+  "teamCheck": "0fd588e1",
+  "slots": [
+    {
+      "slot": 0,
+      "entry": "73f6ff38f852f93996c680129de522f050732ea12e0b1812c45cde7b42d0f80cf6fc9291"
+    },
+    {
+      "slot": 1,
+      "entry": "f8d3c388c03ee410d2ab3129838f31cda1d0f96d472bbf8aff06c4362863c36875212f66"
+    },
+    {
+      "slot": 2,
+      "entry": "5d2b5fcb705a504d1aae2cc5c7ad2b1702d6a7ee2aae84d2d846ade24761d9bffa3710c0"
+    },
+    {
+      "slot": 3,
+      "entry": "92926117c2cc871a0735dbf01601737a998c13ea7d11e5ddaf1f87be7571e13b90e6b2db"
+    },
+    {
+      "slot": 4,
+      "entry": "6439b977b9f4a334095bb08ea9496d9ff8b7cb0ed08875a44a315e3b985695b57364c63d"
+    },
+    {
+      "slot": 5,
+      "entry": "dfe46880fd02ab651f8f6982171713445b710f3c870846e913aeece9e53e2693b5cafdbd"
+    }
+  ]
+}
