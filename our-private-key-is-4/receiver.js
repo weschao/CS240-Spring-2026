@@ -9,14 +9,15 @@ let RADIO_POWER = 7        // transmit power 0-7
 const TEAM_PUBLIC = "cf4c7e1d3709f66afdd6dfb7c063e416a1f8d9223e99036f25b94ea6658fcf2e"
 const TEAM_CHECK = "0fd588e1"
 const SLOT_COUNT = 6
+const SERIAL_SALT = "91c612ab07a48b47f9aff64939f811cc"
 // one entry per team micro:bit: id(4) || teamKey XOR H(serial)(32)
 const SLOT_TABLE: string[] = [ // encrypted private keys
-    "73f6ff38f852f93996c680129de522f050732ea12e0b1812c45cde7b42d0f80cf6fc9291",
-    "f8d3c388c03ee410d2ab3129838f31cda1d0f96d472bbf8aff06c4362863c36875212f66",
-    "5d2b5fcb705a504d1aae2cc5c7ad2b1702d6a7ee2aae84d2d846ade24761d9bffa3710c0",
-    "92926117c2cc871a0735dbf01601737a998c13ea7d11e5ddaf1f87be7571e13b90e6b2db",
-    "6439b977b9f4a334095bb08ea9496d9ff8b7cb0ed08875a44a315e3b985695b57364c63d",
-    "dfe46880fd02ab651f8f6982171713445b710f3c870846e913aeece9e53e2693b5cafdbd"
+    "77a65f09dfe305bfe7b0c506edf9dd51df9859d950b41897e68695966f4076b7054ed324",
+    "7bbd421a9e216e61e614a5bd374c9865038c433dc6f1d28a6eeca662a438dae63db61ef0",
+    "7a23f14f8cb340e6283ed507997d264a80f67f8db6837afac39918ffb430758df3aa4d58",
+    "da4e88e45b05923017f672ec49251977c9324e2b83f71669fd63ed5650f9688fe0504881",
+    "fe22fb62620f7fb9d5fafb682dd6544819e0539611cf316317bbaceb9ff4d156e1600de2",
+    "45c3dcb3aee9f8d35d94d2cb0263c2240b02444ef2ea754685140f21af92f2630efbe64e"
 ]
 
 // ##################################################################
@@ -445,8 +446,10 @@ function mac(key: number[], label: string, data: number[], n: number): number[] 
 const SERIAL_ITERS = 1000
 
 // returns id(4) || wrapKey(32). The iteration makes every serial guess cost 1000 hashes (make intentionally slow to act against brute force)
-function serialKeys(serial: number[]): number[] {
-    let h = sha256(bCat(ascii(PROTO + "serial"), serial))
+// salt: random bytes chosen fresh at every provisioning run (public, in receiver.js).
+// It forces an attacker to restart any serial brute force after each re-provision.
+function serialKeys(serial: number[], salt: number[]): number[] {
+    let h = sha256(bCat(bCat(ascii(PROTO + "serial"), salt), serial))
     for (let i = 0; i < SERIAL_ITERS; i++) h = sha256(bCat(h, serial))
     let id = bSlice(sha256(bCat(ascii(PROTO + "id"), h)), 0, 4)
     let wk = sha256(bCat(ascii(PROTO + "wrap"), h))
@@ -459,8 +462,8 @@ function teamCheck(tsk: number[]): number[] {
 
 // Find this device's entry in the list of encrypted private keys and unwrap it.
 // returns [slot, ...teamPrivate(32)] or [] if this serial isn't in the table
-function slotUnwrap(table: string[], serial: number[], checkHex: string): number[] {
-    let sk = serialKeys(serial)
+function slotUnwrap(table: string[], serial: number[], checkHex: string, saltHex: string): number[] {
+    let sk = serialKeys(serial, hexToBytes(saltHex))
     let id = bSlice(sk, 0, 4)
     let wk = bSlice(sk, 4, 36)
     for (let i = 0; i < table.length; i++) {
@@ -876,7 +879,7 @@ function unlockTeamKey(): void {
     let buf = control.deviceLongSerialNumber()
     let serialBytes: number[] = []
     for (let i = 0; i < 8; i++) serialBytes.push(buf[i])
-    let r = slotUnwrap(SLOT_TABLE, serialBytes, TEAM_CHECK)
+    let r = slotUnwrap(SLOT_TABLE, serialBytes, TEAM_CHECK, SERIAL_SALT)
     if (r.length == 33) {
         SLOT = r[0]
         TEAM_KEY = bSlice(r, 1, 33)
@@ -993,6 +996,10 @@ input.onButtonPressed(Button.AB, function () {
 // ---------- boot ----------
 showHourglass()
 radioSetup()
+// REQUIRED by the class rules: every packet carries the 32-bit serial
+// (control.deviceSerialNumber(), half of the 64-bit serial). This leaves
+// only 32 unknown bits protecting our slot; see private/README.md.
+radio.setTransmitSerialNumber(true)
 unlockTeamKey()
 rngBoot()
 if (SLOT >= 0) radioListen()
