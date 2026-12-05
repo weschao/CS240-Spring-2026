@@ -26,14 +26,13 @@
 let CHANNEL = 7
 let CELL = 1         // this device's team id -- change per team
 // CHANGE EVERY CLASS. Must match SALT in sender.js.
-let SALT = 20261204
+let SALT = 20261208
+let ROUNDS = 2000
 let KEY_STORE = "key" + CELL
 let SECRET_STORE = "sec" + CELL
 let CHECKER_STORE = "chk" + CELL
 let SALT_STORE = "slt" + CELL
 let SECRET_LEN = 32
-let CHECK_BITS = 10
-let MSG_BITS = 30
 let MY_SERIAL = control.deviceSerialNumber()
 
 let KEY = 0
@@ -43,9 +42,14 @@ let CHECKER_SECRET = 0
 let haveSender = false
 let haveChecker = false
 let typedBits: number[] = []
-let stage = 0 
+let stage = 0
 let entering = false
-let recent: number[] = []
+let SEND_KEYS: number[] = []
+let CHECK_KEYS: number[] = []
+let PAD = 0
+let lastNonce = 0
+let strikeSerials: number[] = []
+let strikeCounts: number[] = []
 
 radio.setGroup(CHANNEL)
 radio.setTransmitPower(7)
@@ -57,36 +61,70 @@ function mix(h: number): number {
     return h ^ (h >>> 16)
 }
 
-function secretMask(): number {
-    return mix(mix(SECRET) ^ SALT) & ((1 << MSG_BITS) - 1)
+function ror16(v: number, r: number): number {
+    return ((v >> r) | (v << (16 - r))) & 0xffff
 }
 
-function checkBits(k: number): number {
-    return mix(k ^ secretMask()) & ((1 << CHECK_BITS) - 1)
+function rol16(v: number, r: number): number {
+    return ((v << r) | (v >> (16 - r))) & 0xffff
 }
 
-function encodeKey(k: number): number {
-    return ((k << CHECK_BITS) | checkBits(k)) ^ secretMask()
+function speckKeys(key: number[]): number[] {
+    let rk: number[] = [key[0]]
+    let l: number[] = [key[1], key[2], key[3]]
+    let k = key[0]
+    for (let i = 0; i < 21; i++) {
+        let nl = ((k + ror16(l[i], 7)) & 0xffff) ^ i
+        l.push(nl)
+        k = rol16(k, 2) ^ nl
+        rk.push(k)
+    }
+    return rk
 }
 
-function decodeKey(value: number): number {
-    let v = value ^ secretMask()
-    let k = v >> CHECK_BITS
-    if (k < 100000 || k > 999999) return -1
-    if ((v & ((1 << CHECK_BITS) - 1)) != checkBits(k)) return -1
-    return k
+function speck(rk: number[], block: number): number {
+    let x = (block >>> 16) & 0xffff
+    let y = block & 0xffff
+    for (let i = 0; i < 22; i++) {
+        x = ((ror16(x, 7) + y) & 0xffff) ^ rk[i]
+        y = rol16(y, 2) ^ x
+    }
+    return (x << 16) | y
 }
 
-function tagOf(c: number): number {
-    return mix(mix(c ^ mix(SECRET ^ 0x3c6ef372)) ^ SALT)
+function mac(rk: number[], words: number[]): number {
+    let h = 0
+    for (let i = 0; i < words.length; i++) {
+        h = speck(rk, h ^ words[i])
+    }
+    return h
 }
 
-function proof(k: number, nonce: number, serial: number, checkerSecret: number): number {
-    let h = mix(k)
-    h = mix(h ^ nonce)
-    h = mix(h ^ serial)
-    h = mix(h ^ checkerSecret)
-    return (h & 0x7fffffff) % 1000000
+function stretch(secret: number, label: number): number[] {
+    let key = [secret & 0xffff, (secret >>> 16) & 0xffff, label & 0xffff, (label >>> 16) & 0xffff]
+    for (let i = 0; i < ROUNDS; i++) {
+        let rk = speckKeys(key)
+        let a = speck(rk, i) ^ i
+        let b = speck(rk, ~i) ^ ~i
+        key = [a & 0xffff, (a >>> 16) & 0xffff, b & 0xffff, (b >>> 16) & 0xffff]
+    }
+    return speckKeys(key)
+}
+
+function packet(type: number, a: number, b: number): Buffer {
+    let buf = pins.createBuffer(10)
+    buf[0] = type
+    buf[1] = CELL
+    buf.setNumber(NumberFormat.Int32LE, 2, a)
+    buf.setNumber(NumberFormat.Int32LE, 6, b)
+    return buf
+}
+
+function deriveKeys() {
+    basic.showIcon(IconNames.SmallSquare, 0)
+    SEND_KEYS = stretch(SECRET, 11)
+    CHECK_KEYS = stretch(CHECKER_SECRET, 12)
+    PAD = mac(SEND_KEYS, [1, CELL, SALT])
 }
 
 function codeOf(x: number): number {
@@ -98,28 +136,22 @@ function showCode(label: string, x: number) {
     basic.showString(label + (c < 10 ? "0" + c : "" + c))
 }
 
+function store(name: string, value: string) {
+    flashstorage.put(name, value + ";")
+}
+
+function load(name: string): string {
+    let s = flashstorage.get(name)
+    let end = s.indexOf(";")
+    return end < 0 ? "" : s.substr(0, end)
+}
+
 function bitsToNumber(bits: number[]): number {
     let x = 0
     for (let b of bits) {
         x = (x << 1) | b
     }
     return x
-}
-
-function bitsToString(bits: number[]): string {
-    let s = ""
-    for (let b of bits) {
-        s = s + b
-    }
-    return s
-}
-
-function stringToBits(s: string): number[] {
-    let bits: number[] = []
-    for (let j = 0; j < s.length; j++) {
-        bits.push(s.charAt(j) == "1" ? 1 : 0)
-    }
-    return bits
 }
 
 function showStatus() {
@@ -152,31 +184,53 @@ function addBit(bit: number) {
         if (stage == 0) {
             SECRET = bitsToNumber(typedBits)
             haveSender = true
-            flashstorage.put(SECRET_STORE, bitsToString(typedBits))
+            store(SECRET_STORE, "" + SECRET)
             showCode("S", SECRET)
             startEntry(1)
         } else {
             CHECKER_SECRET = bitsToNumber(typedBits)
             haveChecker = true
-            flashstorage.put(CHECKER_STORE, bitsToString(typedBits))
+            store(CHECKER_STORE, "" + CHECKER_SECRET)
             showCode("C", CHECKER_SECRET)
+            deriveKeys()
             showStatus()
         }
     }
 }
 
 function ready(): boolean {
-    return !entering && haveSender && haveChecker
+    return !entering && haveSender && haveChecker && SEND_KEYS.length > 0
 }
 
 function broadcastKey() {
-    let cipher = encodeKey(KEY)
+    let cipher = KEY ^ PAD
+    let keyPacket = packet(1, cipher, mac(SEND_KEYS, [2, CELL, SALT, cipher]))
     for (let index = 0; index < 5; index++) {
-        radio.sendValue("key" + CELL, cipher)
-        radio.sendValue("tag" + CELL, tagOf(cipher))
+        radio.sendBuffer(keyPacket)
         basic.pause(100)
     }
     showStatus()
+}
+
+function isBanned(who: number): boolean {
+    if (who == 0) return false
+    let i = strikeSerials.indexOf(who)
+    return i >= 0 && strikeCounts[i] >= 5
+}
+
+function strike(who: number) {
+    if (who == 0) return
+    let i = strikeSerials.indexOf(who)
+    if (i >= 0) {
+        strikeCounts[i]++
+        return
+    }
+    if (strikeSerials.length >= 32) {
+        strikeSerials.shift()
+        strikeCounts.shift()
+    }
+    strikeSerials.push(who)
+    strikeCounts.push(1)
 }
 
 input.onButtonPressed(Button.A, function () {
@@ -203,50 +257,55 @@ input.onButtonPressed(Button.AB, function () {
     startEntry(0)
 })
 
-radio.onReceivedValue(function (name, value) {
-    if (name == "key" + CELL) {
-        if (!ready()) return
-        if (decodeKey(value) < 0) return
-        if (recent.indexOf(value) < 0) {
-            recent.push(value)
-            if (recent.length > 4) recent.shift()
+radio.onReceivedBuffer(function (buf) {
+    if (!ready() || buf.length != 10 || buf[1] != CELL) return
+    let who = radio.receivedPacket(RadioPacketProperty.SerialNumber)
+    if (isBanned(who)) return
+    let a = buf.getNumber(NumberFormat.Int32LE, 2)
+    let b = buf.getNumber(NumberFormat.Int32LE, 6)
+    if (buf[0] == 1) {
+        let k = a ^ PAD
+        if (k < 100000 || k > 999999 || b != mac(SEND_KEYS, [2, CELL, SALT, a])) {
+            strike(who)
+            return
         }
-    } else if (name == "tag" + CELL) {
-        if (!ready()) return
-        for (let c of recent) {
-            if (tagOf(c) == value) {
-                let k = decodeKey(c)
-                if (!(haveKey && k == KEY)) {
-                    KEY = k
-                    haveKey = true
-                    flashstorage.put(SALT_STORE, "" + SALT)
-                    flashstorage.put(KEY_STORE, "" + k)
-                    showStatus()
-                }
-                return
-            }
+        if (!(haveKey && k == KEY)) {
+            KEY = k
+            haveKey = true
+            store(SALT_STORE, "" + SALT)
+            store(KEY_STORE, "" + k)
+            showStatus()
         }
-    } else if (name == "chal" + CELL) {
-        if (haveKey && ready()) {
-            radio.sendValue("resp" + CELL, proof(KEY, value, MY_SERIAL, CHECKER_SECRET))
-            basic.showIcon(IconNames.SmallDiamond)
+    } else if (buf[0] == 2) {
+        if (!haveKey) return
+        if (b != mac(CHECK_KEYS, [3, CELL, a])) {
+            strike(who)
+            return
         }
+        if (a == lastNonce) return
+        lastNonce = a
+        let answer = packet(3, a, mac(CHECK_KEYS, [4, CELL, KEY, a, MY_SERIAL]))
+        for (let index = 0; index < 3; index++) {
+            radio.sendBuffer(answer)
+            basic.pause(50)
+        }
+        basic.showIcon(IconNames.SmallDiamond, 0)
     }
 })
 
-let savedKey = flashstorage.get(KEY_STORE)
-if (savedKey != "" && flashstorage.get(SALT_STORE) == "" + SALT) {
+let savedKey = load(KEY_STORE)
+if (savedKey != "" && load(SALT_STORE) == "" + SALT) {
     KEY = parseInt(savedKey)
     haveKey = true
 }
-let savedSender = flashstorage.get(SECRET_STORE)
-if (savedSender.length == SECRET_LEN) {
-    SECRET = bitsToNumber(stringToBits(savedSender))
+let savedSender = load(SECRET_STORE)
+if (savedSender != "" && savedSender.length <= 11) {
+    SECRET = parseInt(savedSender)
     haveSender = true
 }
-let savedChecker = flashstorage.get(CHECKER_STORE)
-if (savedChecker.length == SECRET_LEN) {
-    CHECKER_SECRET = bitsToNumber(stringToBits(savedChecker))
+let savedChecker = load(CHECKER_STORE)
+if (savedChecker != "" && savedChecker.length <= 11) {
+    CHECKER_SECRET = parseInt(savedChecker)
     haveChecker = true
 }
 if (!haveSender) {
@@ -254,5 +313,6 @@ if (!haveSender) {
 } else if (!haveChecker) {
     startEntry(1)
 } else {
+    deriveKeys()
     showStatus()
 }

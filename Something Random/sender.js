@@ -9,43 +9,79 @@ let CELL = 1
 // the day's secret number. Instructor sets this before seeding.
 let KEY = 482913
 // CHANGE EVERY CLASS. Must match SALT in responder.js.
-let SALT = 20261204
-
-let CHECK_BITS = 10
-let MSG_BITS = 30 // 20 key bits + CHECK_BITS
+let SALT = 20261208
+let ROUNDS = 2000
 
 // This device's serial
 let SECRET = control.deviceSerialNumber()
 
-// Scrambler
-function mix(h: number): number {
-    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b)
-    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b)
-    return h ^ (h >>> 16)
+function ror16(v: number, r: number): number {
+    return ((v >> r) | (v << (16 - r))) & 0xffff
 }
 
-function secretMask(): number {
-    return mix(mix(SECRET) ^ SALT) & ((1 << MSG_BITS) - 1)
+function rol16(v: number, r: number): number {
+    return ((v << r) | (v >> (16 - r))) & 0xffff
 }
 
-function checkBits(k: number): number {
-    return mix(k ^ secretMask()) & ((1 << CHECK_BITS) - 1)
+function speckKeys(key: number[]): number[] {
+    let rk: number[] = [key[0]]
+    let l: number[] = [key[1], key[2], key[3]]
+    let k = key[0]
+    for (let i = 0; i < 21; i++) {
+        let nl = ((k + ror16(l[i], 7)) & 0xffff) ^ i
+        l.push(nl)
+        k = rol16(k, 2) ^ nl
+        rk.push(k)
+    }
+    return rk
 }
 
-function encodeKey(k: number): number {
-    return ((k << CHECK_BITS) | checkBits(k)) ^ secretMask()
+function speck(rk: number[], block: number): number {
+    let x = (block >>> 16) & 0xffff
+    let y = block & 0xffff
+    for (let i = 0; i < 22; i++) {
+        x = ((ror16(x, 7) + y) & 0xffff) ^ rk[i]
+        y = rol16(y, 2) ^ x
+    }
+    return (x << 16) | y
 }
 
-function tagOf(c: number): number {
-    return mix(mix(c ^ mix(SECRET ^ 0x3c6ef372)) ^ SALT)
+function mac(rk: number[], words: number[]): number {
+    let h = 0
+    for (let i = 0; i < words.length; i++) {
+        h = speck(rk, h ^ words[i])
+    }
+    return h
 }
+
+function stretch(secret: number, label: number): number[] {
+    let key = [secret & 0xffff, (secret >>> 16) & 0xffff, label & 0xffff, (label >>> 16) & 0xffff]
+    for (let i = 0; i < ROUNDS; i++) {
+        let rk = speckKeys(key)
+        let a = speck(rk, i) ^ i
+        let b = speck(rk, ~i) ^ ~i
+        key = [a & 0xffff, (a >>> 16) & 0xffff, b & 0xffff, (b >>> 16) & 0xffff]
+    }
+    return speckKeys(key)
+}
+
+function packet(type: number, a: number, b: number): Buffer {
+    let buf = pins.createBuffer(10)
+    buf[0] = type
+    buf[1] = CELL
+    buf.setNumber(NumberFormat.Int32LE, 2, a)
+    buf.setNumber(NumberFormat.Int32LE, 6, b)
+    return buf
+}
+
+let SEND_KEYS = stretch(SECRET, 11)
 
 input.onButtonPressed(Button.A, function () {
-    let cipher = encodeKey(KEY)
+    let cipher = KEY ^ mac(SEND_KEYS, [1, CELL, SALT])
+    let keyPacket = packet(1, cipher, mac(SEND_KEYS, [2, CELL, SALT, cipher]))
     for (let index = 0; index < 5; index++) {
         //repitition for redundancy
-        radio.sendValue("key" + CELL, cipher)
-        radio.sendValue("tag" + CELL, tagOf(cipher))
+        radio.sendBuffer(keyPacket)
         basic.pause(100)
     }
     basic.showIcon(IconNames.Yes)
