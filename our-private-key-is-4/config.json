@@ -1,33 +1,29 @@
 {
   "radioGroup": 44,
   "radioPower": 7,
-  "teamPublic": "cf4c7e1d3709f66afdd6dfb7c063e416a1f8d9223e99036f25b94ea6658fcf2e",
-  "teamCheck": "0fd588e1",
-  "serialSalt": "91c612ab07a48b47f9aff64939f811cc",
+  "teamPublic": "86e0b6c6dc87fef17c1519e42d182b209e147f2b9c9da5b53a2b890ddb46db47",
+  "teamCheck": "ec8526e7",
+  "serialSalt": "deedf1d0853604a6b67e4a8713220385",
   "slots": [
     {
       "slot": 0,
-      "entry": "77a65f09dfe305bfe7b0c506edf9dd51df9859d950b41897e68695966f4076b7054ed324"
+      "entry": "6db902983f95a1552176c54702c251866a69a95da9d33d551e28fa742ccee1af1f57aba0"
     },
     {
       "slot": 1,
-      "entry": "7bbd421a9e216e61e614a5bd374c9865038c433dc6f1d28a6eeca662a438dae63db61ef0"
+      "entry": "1ef108eff9d66504317183a446d2630ceb8e604dfbd6f93d6e89dea54112c9d3111a703c"
     },
     {
       "slot": 2,
-      "entry": "7a23f14f8cb340e6283ed507997d264a80f67f8db6837afac39918ffb430758df3aa4d58"
+      "entry": "d6729f81838b7864d55c56aad4c218c1372adef347b0bcefc6e59c04ee3b2411d180c9ec"
     },
     {
       "slot": 3,
-      "entry": "da4e88e45b05923017f672ec49251977c9324e2b83f71669fd63ed5650f9688fe0504881"
+      "entry": "e467e9814057d1a99743148d605c23dd5957321a01ade725b8d6aa75c3d2d175d4979fa0"
     },
     {
       "slot": 4,
-      "entry": "fe22fb62620f7fb9d5fafb682dd6544819e0539611cf316317bbaceb9ff4d156e1600de2"
-    },
-    {
-      "slot": 5,
-      "entry": "45c3dcb3aee9f8d35d94d2cb0263c2240b02444ef2ea754685140f21af92f2630efbe64e"
+      "entry": "2004b7219e718053d33ec2864c60a8f22284cc7b51aa8585c7d57221a17713c1e957e746"
     }
   ]
 }

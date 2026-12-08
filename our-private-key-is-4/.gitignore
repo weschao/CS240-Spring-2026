@@ -2,3 +2,4 @@ secrets/*
 src/*
 tools/*
 private/*
+config.json
