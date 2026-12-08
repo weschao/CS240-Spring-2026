@@ -860,6 +860,9 @@ function showRejected(): void {
 //          authenticated with the team key)
 //   A+B    forget the code
 //   shake  show the check character again
+//   P0     touch the P0 pad (while also touching GND) to toggle the
+//          signal-strength gate for instructor broadcasts.
+//          Shows G = gate on, g = gate off. On at boot.
 //
 // Display (the screen never shows the code itself)
 //   progress    starting up: LEDs fill row by row as the team key is unlocked
@@ -899,6 +902,14 @@ let ANSWERED = false          // answered a checker challenge with CODE
 
 const LISTEN_WINDOW_MS = 15000    // keep listening this long after the first blob
 const ANSWER_COOLDOWN_MS = 3000   // at most one checker answer per 3 s
+
+// Signal-strength gate: while listening, an instructor packet weaker than
+// this is dropped before reassembly, so only a sender within ~0.5 m (at
+// power 7) can get a blob accepted. Each instructor packet's strength is
+// logged to serial ("rssi ...") so the threshold can be tuned on the day.
+// micro:bit reports -128 (weakest) .. -42 (strongest).
+const GATE_MIN_RSSI = -60
+let GATE_ON = true
 
 // ---------- display ----------
 function showState(): void {
@@ -1022,6 +1033,35 @@ function forgetCode(): void {
     ANSWERED = false
 }
 
+// Same as radioListen() in device/radio.ts, plus the signal-strength gate
+// for instructor packets. radio.ts is shared with the locked sender and
+// checker builds, so the gate lives here instead.
+function receiverListen(): void {
+    radio.onReceivedBuffer(function (buf: Buffer) {
+        let rssi = radio.receivedPacket(RadioPacketProperty.SignalStrength)
+        rngStir([input.runningTimeMicros(), rssi])
+        if (buf.length > 0 && buf[0] == MSG_INSTRUCTOR && LISTENING) {
+            let weak = GATE_ON && rssi < GATE_MIN_RSSI
+            serial.writeLine("rssi " + rssi + (weak ? " dropped (gate)" : " ok"))
+            if (weak) return
+        }
+        let msg = rxFragment(buf)
+        if (msg.length > 0 && JOB_TYPE.length < 6) {
+            JOB_TYPE.push(RX_TYPE)
+            JOB_MSG.push(msg)
+            JOB_SERIAL.push(radio.receivedPacket(RadioPacketProperty.SerialNumber))
+        }
+    })
+}
+
+function toggleGate(): void {
+    GATE_ON = !GATE_ON
+    serial.writeLine("signal gate " + (GATE_ON ? "ON" : "OFF"))
+    basic.showString(GATE_ON ? "G" : "g")
+    basic.pause(400)
+    showState()
+}
+
 function handleMessage(type: number, msg: number[]): void {
     if (type == MSG_INSTRUCTOR) receiveFromInstructor(msg)
     else if (type == MSG_SHARE) receiveFromTeammate(msg)
@@ -1047,6 +1087,10 @@ input.onGesture(Gesture.Shake, function () {
     showCheckChar()
     showState()
 })
+input.onPinPressed(TouchPin.P0, function () {
+    if (SLOT < 0) return
+    toggleGate()
+})
 input.onButtonPressed(Button.AB, function () {
     rngStir([input.runningTimeMicros()])
     forgetCode()
@@ -1060,7 +1104,7 @@ radioSetup()
 radio.setTransmitSerialNumber(true)
 unlockTeamKey()
 rngBoot()
-if (SLOT >= 0) radioListen()
+if (SLOT >= 0) receiverListen()
 showState()
 
 basic.forever(function () {
