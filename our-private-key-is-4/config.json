@@ -1,29 +1,32 @@
 {
   "radioGroup": 44,
   "radioPower": 7,
-  "teamPublic": "86e0b6c6dc87fef17c1519e42d182b209e147f2b9c9da5b53a2b890ddb46db47",
-  "teamCheck": "ec8526e7",
-  "serialSalt": "deedf1d0853604a6b67e4a8713220385",
+  "teamPublic": "b08409e935fe5ab0cb87f0c17f48c295875645bdae973e6d2b68232912de8d5c",
+  "teamCheck": "5f253b5b",
+  "serialSalt": "c88f2b9814f911746a3aa73d1ad9dc80",
+  "senderSalt": "09e845d7fa0b1660137d041ce96c5906",
+  "senderCheck": 49,
+  "senderWrap": "1a242c75c6fcca5e1ed0da02d39aec6ee44fc0cf0625c7b3b7c14347e98319ae",
   "slots": [
     {
       "slot": 0,
-      "entry": "6db902983f95a1552176c54702c251866a69a95da9d33d551e28fa742ccee1af1f57aba0"
+      "entry": "46e883fa914657851aca3fb760c1c21406539f78f1b7c97a28443c015afa7232f5b66e31"
     },
     {
       "slot": 1,
-      "entry": "1ef108eff9d66504317183a446d2630ceb8e604dfbd6f93d6e89dea54112c9d3111a703c"
+      "entry": "a1da14da9443609150b92724eb4f7bf81c74b190452c9b9fd8d705b67768d3426d363679"
     },
     {
       "slot": 2,
-      "entry": "d6729f81838b7864d55c56aad4c218c1372adef347b0bcefc6e59c04ee3b2411d180c9ec"
+      "entry": "19d37ecd2e008931d609cdced8297ac2bfe0351a1be81ae2f330392b1d2ea4eb62098fe6"
     },
     {
       "slot": 3,
-      "entry": "e467e9814057d1a99743148d605c23dd5957321a01ade725b8d6aa75c3d2d175d4979fa0"
+      "entry": "9b2add5c74996c8e12c7b127c05bc0f039aa01acfe8aba4f554eb152d08f9ae1869ff4cf"
     },
     {
       "slot": 4,
-      "entry": "2004b7219e718053d33ec2864c60a8f22284cc7b51aa8585c7d57221a17713c1e957e746"
+      "entry": "8ff1fa139aed08491bd18256b428f008382989bfbcb7ef276ba5ca2a777a9b37c90c774d"
     }
   ]
 }
