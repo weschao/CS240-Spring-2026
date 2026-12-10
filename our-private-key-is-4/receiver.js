@@ -12,7 +12,7 @@ const TEAM_CHECK = "5f253b5b"
 const SLOT_COUNT = 5
 const SERIAL_SALT = "c88f2b9814f911746a3aa73d1ad9dc80"
 const SENDER_WRAP = "1a242c75c6fcca5e1ed0da02d39aec6ee44fc0cf0625c7b3b7c14347e98319ae"   // sender key XOR H(team key)
-const BUILD_ID = "0dd02781"
+const BUILD_ID = "e2ad4d1b"
 // one entry per team micro:bit: id(4) || teamKey XOR H(serial)(32)
 const SLOT_TABLE: string[] = [ // encrypted private keys
     "46e883fa914657851aca3fb760c1c21406539f78f1b7c97a28443c015afa7232f5b66e31",
@@ -901,6 +901,8 @@ let REJECTS = 0               // junk messages ignored since boot
 let LAST_REJECT = ""
 let LOGGED_REJECTS = 0
 let LAST_LOG_MS = 0
+let NOTE = ""                 // short message shown over the state (G/g, S/s, slot)
+let NOTE_UNTIL = 0
 let GATE_DROPS = 0            // packets dropped by the signal-strength gate
 
 const LISTEN_IDLE_MS = 60000      // listen window closes after this if nothing valid arrives
@@ -920,6 +922,7 @@ let SENDER_AUTH_ON = true
 // ---------- display (never pauses) ----------
 function stateKey(): string {
     if (SLOT < 0) return "X"
+    if (input.runningTime() < NOTE_UNTIL) return "n" + NOTE
     if (HAVE_CODE && input.runningTime() < CHAR_UNTIL) return "fp"
     if (CONFLICT) return "!"
     if (ARMED) return ANSWERED ? "A" : "C"
@@ -934,8 +937,14 @@ function refreshDisplay(): void {
     if (k == "X") basic.showIcon(IconNames.No, 0)
     else if (k == "Y") basic.showIcon(IconNames.Yes, 0)
     else if (k == "fp") showChar(fpChar(FP))
+    else if (k.charAt(0) == "n" && k.length == 2) showChar(NOTE)
     else showChar(k)
     SCREEN_KEY = k
+}
+function showNote(c: string, ms: number): void {
+    NOTE = c
+    NOTE_UNTIL = input.runningTime() + ms
+    refreshDisplay()
 }
 function showCheckChar(): void {
     if (!HAVE_CODE) return
@@ -1211,9 +1220,7 @@ function setArmed(on: boolean): void {
         LISTENING = false
         ANSWERED = false
         LAST_SID = -1
-        showChar("" + SLOT)       // this device's slot, so the instructor can match the checker's result
-        SCREEN_KEY = ""
-        basic.pause(700)
+        showNote("" + SLOT, 1000)   // this device's slot, so the instructor can match the checker's result
     }
     radioClearQueue()
     applyGroup()
@@ -1222,16 +1229,12 @@ function setArmed(on: boolean): void {
 function toggleGate(): void {
     GATE_ON = !GATE_ON
     serial.writeLine("signal gate " + (GATE_ON ? "ON" : "OFF"))
-    showChar(GATE_ON ? "G" : "g")
-    SCREEN_KEY = ""
-    basic.pause(500)
+    showNote(GATE_ON ? "G" : "g", 1500)
 }
 function toggleSenderAuth(): void {
     SENDER_AUTH_ON = !SENDER_AUTH_ON
     serial.writeLine("sender check " + (SENDER_AUTH_ON ? "ON" : "OFF (any blob encrypted to our team key is accepted)"))
-    showChar(SENDER_AUTH_ON ? "S" : "s")
-    SCREEN_KEY = ""
-    basic.pause(500)
+    showNote(SENDER_AUTH_ON ? "S" : "s", 1500)
 }
 
 function handleMessage(type: number, msg: number[]): void {
