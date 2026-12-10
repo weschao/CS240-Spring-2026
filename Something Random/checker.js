@@ -131,7 +131,7 @@ radio.onReceivedBuffer(function (buf) {
         if (!solved) basic.showIcon(IconNames.No, 0)
         return
     }
-    if (banned.indexOf(who) >= 0 || correctSerials.indexOf(who) >= 0) return
+    if (correctSerials.indexOf(who) >= 0) return
     if (value == mac(CHECK_KEYS, [4, CELL, KEY, nonce, who])) {
         if (correctSerials.length < 64) correctSerials.push(who)
         log("serial " + who + " answer " + value + " CORRECT", true)
@@ -139,6 +139,7 @@ radio.onReceivedBuffer(function (buf) {
         basic.showIcon(IconNames.Yes, 0)
         return
     }
+    if (banned.indexOf(who) >= 0) return
     let i = seen.indexOf(who)
     if (i < 0) {
         if (seen.length >= 64) return

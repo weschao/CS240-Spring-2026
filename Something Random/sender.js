@@ -9,7 +9,7 @@ let CELL = 1
 // the day's secret number. Instructor sets this before seeding.
 let KEY = 482913
 // CHANGE EVERY CLASS. Must match SALT in responder.js.
-let SALT = 20261208
+let SALT = 20261210
 let ROUNDS = 2000
 
 // This device's serial
